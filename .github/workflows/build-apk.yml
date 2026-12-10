@@ -62,6 +62,76 @@ jobs:
 
           npx cap sync android
 
+      - name: Generar e instalar ícono PNG en todas las densidades mipmap
+        run: |
+          python3 -c '
+          from PIL import Image, ImageDraw
+          import os, shutil
+
+          def make_icon(size):
+              img = Image.new("RGBA", (size, size), (20, 20, 20, 255))
+              d = ImageDraw.Draw(img)
+              pad = int(size * 0.14)
+              lw = max(2, int(size * 0.02))
+              # Marco punteado de escáner
+              step = max(6, int(size * 0.05))
+              for x in range(pad, size - pad, step * 2):
+                  d.line([(x, pad), (min(size - pad, x + step), pad)], fill=(156, 163, 175, 255), width=lw)
+                  d.line([(x, size - pad), (min(size - pad, x + step), size - pad)], fill=(156, 163, 175, 255), width=lw)
+              for y in range(pad, size - pad, step * 2):
+                  d.line([(pad, y), (pad, min(size - pad, y + step))], fill=(156, 163, 175, 255), width=lw)
+                  d.line([(size - pad, y), (size - pad, min(size - pad, y + step))], fill=(156, 163, 175, 255), width=lw)
+
+              # Letra C turquesa (#19B885)
+              cx, cy = size // 2, size // 2
+              r_out = int(size * 0.25)
+              r_in = int(size * 0.13)
+              d.pieslice([cx - r_out, cy - r_out, cx + r_out, cy + r_out], start=38, end=322, fill=(25, 184, 133, 255))
+              d.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=(20, 20, 20, 255))
+
+              # Línea láser horizontal
+              d.line([(int(size * 0.11), cy), (int(size * 0.89), cy)], fill=(52, 211, 153, 255), width=max(2, int(size * 0.018)))
+
+              # Oso centrado dentro de la C
+              ear_r = max(3, int(size * 0.032))
+              ear_y = cy - int(size * 0.065)
+              d.ellipse([cx - int(size * 0.06) - ear_r, ear_y - ear_r, cx - int(size * 0.06) + ear_r, ear_y + ear_r], fill=(164, 113, 72, 255))
+              d.ellipse([cx + int(size * 0.06) - ear_r, ear_y - ear_r, cx + int(size * 0.06) + ear_r, ear_y + ear_r], fill=(164, 113, 72, 255))
+
+              head_rx = max(6, int(size * 0.085))
+              head_ry = max(5, int(size * 0.072))
+              d.ellipse([cx - head_rx, cy - head_ry, cx + head_rx, cy + head_ry], fill=(182, 130, 86, 255))
+
+              eye_r = max(1, int(size * 0.011))
+              d.ellipse([cx - int(size * 0.03) - eye_r, cy - int(size * 0.012) - eye_r, cx - int(size * 0.03) + eye_r, cy - int(size * 0.012) + eye_r], fill=(31, 22, 16, 255))
+              d.ellipse([cx + int(size * 0.03) - eye_r, cy - int(size * 0.012) - eye_r, cx + int(size * 0.03) + eye_r, cy - int(size * 0.012) + eye_r], fill=(31, 22, 16, 255))
+
+              snout_rx = max(2, int(size * 0.028))
+              snout_ry = max(2, int(size * 0.022))
+              d.ellipse([cx - snout_rx, cy + int(size * 0.018) - snout_ry, cx + snout_rx, cy + int(size * 0.018) + snout_ry], fill=(230, 195, 165, 255))
+              return img
+
+          res_root = "android/app/src/main/res"
+          anydpi = os.path.join(res_root, "mipmap-anydpi-v26")
+          if os.path.exists(anydpi):
+              shutil.rmtree(anydpi)
+
+          densities = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192
+          }
+          for folder, px in densities.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              icon = make_icon(px)
+              for fname in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
+                  icon.save(os.path.join(out_dir, fname))
+          print("Iconos PNG generados correctamente.")
+          '
+
       - name: Compilar APK Debug con Gradle
         run: |
           cd android
