@@ -62,54 +62,85 @@ jobs:
 
           npx cap sync android
 
-      - name: Generar e instalar ícono PNG en todas las densidades mipmap
+      - name: Generar e instalar ícono PNG en todas las densidades mipmap (Python puro)
         run: |
           python3 -c '
-          from PIL import Image, ImageDraw
-          import os, shutil
+          import os, shutil, struct, zlib, math
 
-          def make_icon(size):
-              img = Image.new("RGBA", (size, size), (20, 20, 20, 255))
-              d = ImageDraw.Draw(img)
-              pad = int(size * 0.14)
-              lw = max(2, int(size * 0.02))
-              # Marco punteado de escáner
-              step = max(6, int(size * 0.05))
-              for x in range(pad, size - pad, step * 2):
-                  d.line([(x, pad), (min(size - pad, x + step), pad)], fill=(156, 163, 175, 255), width=lw)
-                  d.line([(x, size - pad), (min(size - pad, x + step), size - pad)], fill=(156, 163, 175, 255), width=lw)
-              for y in range(pad, size - pad, step * 2):
-                  d.line([(pad, y), (pad, min(size - pad, y + step))], fill=(156, 163, 175, 255), width=lw)
-                  d.line([(size - pad, y), (size - pad, min(size - pad, y + step))], fill=(156, 163, 175, 255), width=lw)
+          def write_png(path, width, height, rgba_bytes):
+              def chunk(ctype, data):
+                  c = ctype + data
+                  return struct.pack("!I", len(data)) + c + struct.pack("!I", zlib.crc32(c) & 0xffffffff)
+              raw = bytearray()
+              stride = width * 4
+              for y in range(height):
+                  raw.append(0)
+                  start = y * stride
+                  raw.extend(rgba_bytes[start:start + stride])
+              ihdr = struct.pack("!IIBBBBB", width, height, 8, 6, 0, 0, 0)
+              idat = zlib.compress(bytes(raw), level=6)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+              with open(path, "wb") as f:
+                  f.write(png)
 
-              # Letra C turquesa (#19B885)
-              cx, cy = size // 2, size // 2
-              r_out = int(size * 0.25)
-              r_in = int(size * 0.13)
-              d.pieslice([cx - r_out, cy - r_out, cx + r_out, cy + r_out], start=38, end=322, fill=(25, 184, 133, 255))
-              d.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=(20, 20, 20, 255))
+          def render_icon_rgba(size):
+              buf = bytearray(size * size * 4)
+              def set_px(x, y, r, g, b, a=255):
+                  if 0 <= x < size and 0 <= y < size:
+                      idx = (y * size + x) * 4
+                      buf[idx] = r
+                      buf[idx + 1] = g
+                      buf[idx + 2] = b
+                      buf[idx + 3] = a
 
-              # Línea láser horizontal
-              d.line([(int(size * 0.11), cy), (int(size * 0.89), cy)], fill=(52, 211, 153, 255), width=max(2, int(size * 0.018)))
+              # Fondo oscuro (#141414)
+              for i in range(0, len(buf), 4):
+                  buf[i] = 20
+                  buf[i + 1] = 20
+                  buf[i + 2] = 20
+                  buf[i + 3] = 255
+
+              cx, cy = size / 2.0, size / 2.0
+              r_out = size * 0.25
+              r_in = size * 0.13
+              laser_half_h = max(1.2, size * 0.012)
+
+              # Letra C turquesa (#19B885) y línea láser (#34D399)
+              for y in range(size):
+                  for x in range(size):
+                      dx = x - cx
+                      dy = y - cy
+                      dist = math.hypot(dx, dy)
+                      angle_deg = (math.degrees(math.atan2(dy, dx)) + 360.0) % 360.0
+                      # Arco abierto a la derecha (entre -38 deg y +38 deg)
+                      in_c_arc = (r_in <= dist <= r_out) and not (angle_deg <= 38.0 or angle_deg >= 322.0)
+                      on_laser = (abs(dy) <= laser_half_h) and (size * 0.12 <= x <= size * 0.88)
+                      if in_c_arc:
+                          set_px(x, y, 25, 184, 133, 255)
+                      elif on_laser:
+                          set_px(x, y, 52, 211, 153, 255)
 
               # Oso centrado dentro de la C
-              ear_r = max(3, int(size * 0.032))
-              ear_y = cy - int(size * 0.065)
-              d.ellipse([cx - int(size * 0.06) - ear_r, ear_y - ear_r, cx - int(size * 0.06) + ear_r, ear_y + ear_r], fill=(164, 113, 72, 255))
-              d.ellipse([cx + int(size * 0.06) - ear_r, ear_y - ear_r, cx + int(size * 0.06) + ear_r, ear_y + ear_r], fill=(164, 113, 72, 255))
+              def fill_ellipse(ex, ey, rx, ry, col):
+                  x0, x1 = int(ex - rx - 1), int(ex + rx + 1)
+                  y0, y1 = int(ey - ry - 1), int(ey + ry + 1)
+                  for yy in range(y0, y1 + 1):
+                      for xx in range(x0, x1 + 1):
+                          nx = (xx - ex) / max(0.001, rx)
+                          ny = (yy - ey) / max(0.001, ry)
+                          if nx * nx + ny * ny <= 1.0:
+                              set_px(xx, yy, col[0], col[1], col[2], 255)
 
-              head_rx = max(6, int(size * 0.085))
-              head_ry = max(5, int(size * 0.072))
-              d.ellipse([cx - head_rx, cy - head_ry, cx + head_rx, cy + head_ry], fill=(182, 130, 86, 255))
+              ear_r = max(2.0, size * 0.032)
+              fill_ellipse(cx - size * 0.058, cy - size * 0.062, ear_r, ear_r, (164, 113, 72))
+              fill_ellipse(cx + size * 0.058, cy - size * 0.062, ear_r, ear_r, (164, 113, 72))
+              fill_ellipse(cx, cy, max(4.0, size * 0.082), max(3.5, size * 0.07), (182, 130, 86))
+              fill_ellipse(cx, cy + size * 0.018, max(2.0, size * 0.028), max(1.5, size * 0.022), (230, 195, 165))
+              eye_r = max(1.0, size * 0.011)
+              fill_ellipse(cx - size * 0.028, cy - size * 0.012, eye_r, eye_r, (31, 22, 16))
+              fill_ellipse(cx + size * 0.028, cy - size * 0.012, eye_r, eye_r, (31, 22, 16))
 
-              eye_r = max(1, int(size * 0.011))
-              d.ellipse([cx - int(size * 0.03) - eye_r, cy - int(size * 0.012) - eye_r, cx - int(size * 0.03) + eye_r, cy - int(size * 0.012) + eye_r], fill=(31, 22, 16, 255))
-              d.ellipse([cx + int(size * 0.03) - eye_r, cy - int(size * 0.012) - eye_r, cx + int(size * 0.03) + eye_r, cy - int(size * 0.012) + eye_r], fill=(31, 22, 16, 255))
-
-              snout_rx = max(2, int(size * 0.028))
-              snout_ry = max(2, int(size * 0.022))
-              d.ellipse([cx - snout_rx, cy + int(size * 0.018) - snout_ry, cx + snout_rx, cy + int(size * 0.018) + snout_ry], fill=(230, 195, 165, 255))
-              return img
+              return bytes(buf)
 
           res_root = "android/app/src/main/res"
           anydpi = os.path.join(res_root, "mipmap-anydpi-v26")
@@ -126,10 +157,10 @@ jobs:
           for folder, px in densities.items():
               out_dir = os.path.join(res_root, folder)
               os.makedirs(out_dir, exist_ok=True)
-              icon = make_icon(px)
+              rgba = render_icon_rgba(px)
               for fname in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
-                  icon.save(os.path.join(out_dir, fname))
-          print("Iconos PNG generados correctamente.")
+                  write_png(os.path.join(out_dir, fname), px, px, rgba)
+          print("Iconos PNG generados correctamente sin PIL.")
           '
 
       - name: Compilar APK Debug con Gradle
