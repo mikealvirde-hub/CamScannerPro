@@ -1,0 +1,11 @@
+{
+  "appId": "com.mike.camscannerpro",
+  "appName": "CamScanner Pro",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  }
+}

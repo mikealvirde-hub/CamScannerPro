@@ -1,0 +1,16 @@
+{
+  "name": "camscanner-pro-mike",
+  "version": "1.0.0",
+  "description": "CamScanner Pro - Creador: Mike",
+  "main": "index.html",
+  "scripts": {
+    "build": "echo 'Ready'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
