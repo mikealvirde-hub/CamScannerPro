@@ -93,7 +93,6 @@ jobs:
                       buf[idx + 2] = b
                       buf[idx + 3] = a
 
-              # Fondo oscuro (#141414)
               for i in range(0, len(buf), 4):
                   buf[i] = 20
                   buf[i + 1] = 20
@@ -105,14 +104,12 @@ jobs:
               r_in = size * 0.13
               laser_half_h = max(1.2, size * 0.012)
 
-              # Letra C turquesa (#19B885) y línea láser (#34D399)
               for y in range(size):
                   for x in range(size):
                       dx = x - cx
                       dy = y - cy
                       dist = math.hypot(dx, dy)
                       angle_deg = (math.degrees(math.atan2(dy, dx)) + 360.0) % 360.0
-                      # Arco abierto a la derecha (entre -38 deg y +38 deg)
                       in_c_arc = (r_in <= dist <= r_out) and not (angle_deg <= 38.0 or angle_deg >= 322.0)
                       on_laser = (abs(dy) <= laser_half_h) and (size * 0.12 <= x <= size * 0.88)
                       if in_c_arc:
@@ -120,7 +117,6 @@ jobs:
                       elif on_laser:
                           set_px(x, y, 52, 211, 153, 255)
 
-              # Oso centrado dentro de la C
               def fill_ellipse(ex, ey, rx, ry, col):
                   x0, x1 = int(ex - rx - 1), int(ex + rx + 1)
                   y0, y1 = int(ey - ry - 1), int(ey + ry + 1)
@@ -168,6 +164,10 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+
+      - name: Mostrar huella SHA-1 del debug.keystore
+        run: |
+          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -i "SHA1:"
 
       - name: Subir APK generado como artefacto
         uses: actions/upload-artifact@v4
